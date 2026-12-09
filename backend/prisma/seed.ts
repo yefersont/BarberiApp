@@ -21,7 +21,10 @@ if (process.env.NODE_ENV === "production") {
     throw new Error("No se permite ejecutar el seeder en producción");
 }
 
-const adapter = new PrismaPg({ connectionString });
+const adapter = new PrismaPg({
+    connectionString,
+    options: '-c timezone=UTC',
+});
 const prisma = new PrismaClient({ adapter });
 
 const PASSWORD_DEMO = "Barbook123*";
