@@ -1,0 +1,511 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum EstadoBarberia {
+  ACTIVA
+  INACTIVA
+}
+
+enum RolUsuario {
+  PROPIETARIO
+  ADMINISTRADOR
+  BARBERO
+}
+
+enum EstadoInvitacion {
+  PENDIENTE
+  ACEPTADA
+  EXPIRADA
+  CANCELADA
+}
+
+enum EstadoCita {
+  PENDIENTE_VERIFICACION
+  CONFIRMADA
+  CANCELADA
+  COMPLETADA
+  NO_ASISTIO
+  EXPIRADA
+}
+
+enum ModoAsignacion {
+  BARBERO_ELEGIDO
+  CUALQUIER_DISPONIBLE
+}
+
+enum TipoBloqueo {
+  DESCANSO
+  VACACIONES
+  PERMISO
+  PERSONAL
+  OTRO
+}
+
+enum EstadoVerificacionOTP {
+  PENDIENTE
+  VERIFICADO
+  EXPIRADO
+  BLOQUEADO
+  INVALIDADO
+}
+
+enum ProveedorOAuth {
+  GOOGLE
+}
+
+// ==========================================
+// BARBERIA
+// ==========================================
+
+model Barberia {
+  id          String  @id @default(uuid())
+  nombre      String
+  slug        String  @unique
+  descripcion String?
+  direccion   String?
+  telefono    String?
+  logoUrl     String?
+
+  zonaHoraria String @default("America/Bogota")
+
+  estado EstadoBarberia @default(ACTIVA)
+
+  // Reglas de reservas
+  diasAnticipacionReserva       Int     @default(30)
+  permitirReservasMismoDia      Boolean @default(true)
+  permitirCancelacionesMismoDia Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  membresias   UsuarioBarberia[]
+  invitaciones Invitacion[]
+
+  barberos  Barbero[]
+  servicios Servicio[]
+
+  horariosBloqueados BloqueoBarbero[]
+  cierresGenerales   BloqueoBarberia[]
+
+  citas Cita[]
+}
+
+// ==========================================
+// USUARIOS Y MEMBRESIAS
+// ==========================================
+
+model Usuario {
+  id           String  @id @default(uuid())
+  nombre       String
+  email        String  @unique
+  passwordHash String?
+  activo       Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  membresia UsuarioBarberia?
+
+  cuentasOAuth          CuentaOAuth[]
+  invitacionesAceptadas Invitacion[]  @relation("InvitacionAceptadaPor")
+}
+
+model CuentaOAuth {
+  id                 String         @id @default(uuid())
+  usuarioId          String
+  proveedor          ProveedorOAuth
+  proveedorUsuarioId String
+  emailProveedor     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@unique([proveedor, proveedorUsuarioId])
+  @@unique([usuarioId, proveedor])
+  @@index([usuarioId])
+}
+
+model UsuarioBarberia {
+  id         String @id @default(uuid())
+  usuarioId  String @unique
+  barberiaId String
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id])
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  roles RolUsuarioBarberia[]
+
+  perfilBarbero BarberoUsuario?
+
+  createdAt DateTime @default(now())
+
+  @@unique([usuarioId, barberiaId])
+  @@index([barberiaId])
+}
+
+model RolUsuarioBarberia {
+  id          String     @id @default(uuid())
+  membresiaId String
+  rol         RolUsuario
+
+  membresia UsuarioBarberia @relation(fields: [membresiaId], references: [id], onDelete: Cascade)
+
+  @@unique([membresiaId, rol])
+}
+
+// ==========================================
+// INVITACIONES
+// ==========================================
+
+model Invitacion {
+  id         String @id @default(uuid())
+  barberiaId String
+
+  email     String
+  tokenHash String @unique
+
+  estado   EstadoInvitacion @default(PENDIENTE)
+  expiraAt DateTime
+
+  aceptadaAt           DateTime?
+  aceptadaPorUsuarioId String?
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  aceptadaPor Usuario? @relation("InvitacionAceptadaPor", fields: [aceptadaPorUsuarioId], references: [id])
+
+  roles InvitacionRol[]
+
+  createdAt DateTime @default(now())
+
+  @@index([barberiaId, email])
+}
+
+model InvitacionRol {
+  id           String     @id @default(uuid())
+  invitacionId String
+  rol          RolUsuario
+
+  invitacion Invitacion @relation(fields: [invitacionId], references: [id], onDelete: Cascade)
+
+  @@unique([invitacionId, rol])
+}
+
+// ==========================================
+// BARBEROS
+// ==========================================
+
+model Barbero {
+  id         String @id @default(uuid())
+  barberiaId String
+
+  nombre      String
+  descripcion String?
+  fotoUrl     String?
+
+  activo Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  cuenta BarberoUsuario?
+
+  servicios BarberoServicio[]
+
+  horarios           Horario[]
+  horariosEspeciales HorarioEspecial[]
+
+  bloqueos BloqueoBarbero[]
+
+  citas Cita[]
+
+  @@unique([id, barberiaId])
+  @@index([barberiaId])
+}
+
+// Vincula una cuenta de usuario con un perfil profesional.
+// Un barbero puede existir sin tener cuenta para entrar al panel.
+
+model BarberoUsuario {
+  barberoId  String @unique
+  usuarioId  String @unique
+  barberiaId String
+
+  barbero Barbero @relation(fields: [barberoId, barberiaId], references: [id, barberiaId])
+
+  membresia UsuarioBarberia @relation(fields: [usuarioId, barberiaId], references: [usuarioId, barberiaId])
+
+  @@id([barberoId])
+  @@unique([barberoId, barberiaId])
+  @@unique([usuarioId, barberiaId])
+}
+
+// ==========================================
+// SERVICIOS
+// ==========================================
+
+model Servicio {
+  id         String @id @default(uuid())
+  barberiaId String
+
+  nombre      String
+  descripcion String?
+
+  precio          Decimal @db.Decimal(10, 2)
+  duracionMinutos Int
+
+  activo Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  barberos BarberoServicio[]
+
+  citas Cita[]
+
+  @@unique([id, barberiaId])
+  @@index([barberiaId])
+}
+
+// ==========================================
+// SERVICIOS QUE REALIZA CADA BARBERO
+// ==========================================
+
+model BarberoServicio {
+  id         String @id @default(uuid())
+  barberiaId String
+  barberoId  String
+  servicioId String
+
+  barbero Barbero @relation(fields: [barberoId, barberiaId], references: [id, barberiaId])
+
+  servicio Servicio @relation(fields: [servicioId, barberiaId], references: [id, barberiaId])
+
+  @@unique([barberoId, servicioId])
+  @@index([barberiaId])
+}
+
+// ==========================================
+// HORARIO SEMANAL HABITUAL
+// ==========================================
+
+model Horario {
+  id         String @id @default(uuid())
+  barberiaId String
+  barberoId  String
+
+  // 0 = domingo, 1 = lunes ... 6 = sábado
+  diaSemana Int
+
+  horaInicio DateTime @db.Time(0)
+  horaFin    DateTime @db.Time(0)
+
+  barbero Barbero @relation(fields: [barberoId, barberiaId], references: [id, barberiaId])
+
+  @@index([barberiaId, barberoId, diaSemana])
+}
+
+// ==========================================
+// HORARIOS ESPECIALES
+// ==========================================
+
+model HorarioEspecial {
+  id         String @id @default(uuid())
+  barberiaId String
+  barberoId  String
+
+  fechaInicio DateTime @db.Date
+  fechaFin    DateTime @db.Date
+
+  barbero Barbero @relation(fields: [barberoId, barberiaId], references: [id, barberiaId])
+
+  dias HorarioEspecialDia[]
+
+  createdAt DateTime @default(now())
+
+  @@index([barberiaId, barberoId, fechaInicio, fechaFin])
+}
+
+model HorarioEspecialDia {
+  id                String @id @default(uuid())
+  horarioEspecialId String
+
+  // 0 = domingo ... 6 = sábado
+  diaSemana Int
+
+  horarioEspecial HorarioEspecial @relation(fields: [horarioEspecialId], references: [id], onDelete: Cascade)
+
+  intervalos HorarioEspecialIntervalo[]
+
+  @@unique([horarioEspecialId, diaSemana])
+}
+
+model HorarioEspecialIntervalo {
+  id                   String @id @default(uuid())
+  horarioEspecialDiaId String
+
+  horaInicio DateTime @db.Time(0)
+  horaFin    DateTime @db.Time(0)
+
+  dia HorarioEspecialDia @relation(fields: [horarioEspecialDiaId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// BLOQUEOS INDIVIDUALES
+// ==========================================
+
+model BloqueoBarbero {
+  id         String @id @default(uuid())
+  barberiaId String
+  barberoId  String
+
+  fechaInicio DateTime @db.Timestamptz(3)
+  fechaFin    DateTime @db.Timestamptz(3)
+
+  tipo   TipoBloqueo
+  motivo String?
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  barbero Barbero @relation(fields: [barberoId, barberiaId], references: [id, barberiaId])
+
+  createdAt DateTime @default(now())
+
+  @@index([barberiaId, barberoId, fechaInicio, fechaFin])
+}
+
+// ==========================================
+// CIERRES GENERALES DE BARBERIA
+// ==========================================
+
+model BloqueoBarberia {
+  id         String @id @default(uuid())
+  barberiaId String
+
+  fechaInicio DateTime @db.Timestamptz(3)
+  fechaFin    DateTime @db.Timestamptz(3)
+
+  tipo   TipoBloqueo
+  motivo String?
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([barberiaId, fechaInicio, fechaFin])
+}
+
+// ==========================================
+// CITAS Y RESERVAS
+// ==========================================
+
+model Cita {
+  id String @id @default(uuid())
+
+  // Identificador público de la reserva
+  codigo String @unique
+
+  // Hash del token privado para consultar o cancelar
+  tokenGestionHash String @unique
+
+  barberiaId String
+  barberoId  String
+  servicioId String
+
+  modoAsignacion ModoAsignacion
+
+  // Datos del cliente
+  clienteNombre   String
+  clienteTelefono String
+
+  // Datos históricos del servicio y profesional
+  servicioNombreSnapshot String
+  barberoNombreSnapshot  String
+
+  precioSnapshot          Decimal @db.Decimal(10, 2)
+  duracionMinutosSnapshot Int
+
+  // Intervalo de la cita
+  fechaInicio DateTime @db.Timestamptz(3)
+  fechaFin    DateTime @db.Timestamptz(3)
+
+  estado EstadoCita @default(PENDIENTE_VERIFICACION)
+
+  // Expiración de la reserva temporal
+  expiraPendienteAt DateTime? @db.Timestamptz(3)
+
+  // Información de cancelación
+  canceladaAt       DateTime? @db.Timestamptz(3)
+  motivoCancelacion String?
+
+  // Seguimiento de la cita
+  confirmadaAt DateTime? @db.Timestamptz(3)
+  completadaAt DateTime? @db.Timestamptz(3)
+  noAsistioAt  DateTime? @db.Timestamptz(3)
+
+  // Relación con una cita anterior cuando se reprograma
+  reprogramadaDesdeId String? @unique
+
+  reprogramadaDesde Cita? @relation("CitaReprogramacion", fields: [reprogramadaDesdeId], references: [id])
+
+  reprogramadaA Cita[] @relation("CitaReprogramacion")
+
+  barberia Barberia @relation(fields: [barberiaId], references: [id])
+
+  barbero Barbero @relation(fields: [barberoId, barberiaId], references: [id, barberiaId], onDelete: Restrict)
+
+  servicio Servicio @relation(fields: [servicioId, barberiaId], references: [id, barberiaId], onDelete: Restrict)
+
+  verificaciones VerificacionOTP[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([barberiaId, fechaInicio])
+  @@index([barberiaId, estado])
+  @@index([barberiaId, clienteTelefono])
+  @@index([barberoId, fechaInicio, fechaFin])
+}
+
+// ==========================================
+// VERIFICACION DE WHATSAPP
+// ==========================================
+
+model VerificacionOTP {
+  id     String @id @default(uuid())
+  citaId String
+
+  // Nunca guardar el código original
+  codigoHash String
+
+  estado EstadoVerificacionOTP @default(PENDIENTE)
+
+  intentos    Int @default(0)
+  maxIntentos Int @default(5)
+
+  expiraAt     DateTime  @db.Timestamptz(3)
+  verificadoAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now())
+
+  cita Cita @relation(fields: [citaId], references: [id], onDelete: Cascade)
+
+  @@index([citaId, estado])
+}

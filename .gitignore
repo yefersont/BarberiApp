@@ -1,0 +1,50 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Dependencies
+**/node_modules/
+
+# Build outputs
+**/dist/
+**/build/
+**/coverage/
+
+# Prisma generated files
+**/generated/
+
+# Expo
+**/.expo/
+**/web-build/
+
+# TypeScript
+**/*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+*.tmp
+*.temp
+
+
+
+
+
+# AI coding assistant local configuration
+**/.agents/
+**/.claude/
+**/.windsurf/
+
