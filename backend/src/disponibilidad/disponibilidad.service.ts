@@ -345,6 +345,8 @@ export class DisponibilidadService {
                 },
             });
 
+
+
         // ==========================================
         // 8. CALCULAR HORARIOS DISPONIBLES
         // ==========================================
@@ -403,6 +405,8 @@ export class DisponibilidadService {
                 ...cierresGenerales,
             ];
 
+
+
             // ------------------------------------------
             // Generar posibles horas de inicio
             // ------------------------------------------
@@ -419,6 +423,7 @@ export class DisponibilidadService {
                     inicio += INTERVALO_SLOT_MINUTOS
                 ) {
                     const horaInicio = formatoHora(inicio);
+
 
                     const inicioCita = fromZonedTime(
                         `${fecha}T${horaInicio}:00`,
@@ -446,6 +451,36 @@ export class DisponibilidadService {
                             finCita.getTime() >
                             ocupado.fechaInicio.getTime(),
                     );
+
+                    if (
+                        horaInicio >= '10:30' &&
+                        horaInicio <= '12:15'
+                    ) {
+                        console.log('DEBUG SLOT:', {
+                            barbero: barbero.nombre,
+                            horaInicio,
+                            horaFin: formatInTimeZone(
+                                finCita,
+                                barberia.zonaHoraria,
+                                'HH:mm',
+                            ),
+                            inicioCita: inicioCita.toISOString(),
+                            finCita: finCita.toISOString(),
+
+                            cierres: cierresGenerales.map((cierre) => ({
+                                inicio: cierre.fechaInicio.toISOString(),
+                                fin: cierre.fechaFin.toISOString(),
+                            })),
+
+                            conflictos: ocupados.map((ocupado) => ({
+                                inicio: ocupado.fechaInicio.toISOString(),
+                                fin: ocupado.fechaFin.toISOString(),
+                                hayConflicto:
+                                    inicioCita.getTime() < ocupado.fechaFin.getTime() &&
+                                    finCita.getTime() > ocupado.fechaInicio.getTime(),
+                            })),
+                        });
+                    }
 
                     if (tieneConflicto) {
                         continue;
